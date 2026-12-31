@@ -9,11 +9,9 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.9
       - key: DB_BACKEND
-        value: mongodb
-      - key: MONGO_DB_NAME
-        value: onboardbuddy
-      - key: MONGO_URI
-        sync: false
+        value: sqlite
+      - key: ONBOARDING_DB_PATH
+        value: /tmp/onboarding.db
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
