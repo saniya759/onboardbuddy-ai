@@ -12,6 +12,19 @@ It acts as a smart onboarding buddy for newly joined interns and employees:
 
 ---
 
+## Screenshots
+
+### Login (HR & Intern Roles)
+![OnboardBuddy AI Login](docs/screenshots/login.jpg)
+
+### HR Command Dashboard
+![HR Command Dashboard](docs/screenshots/hr-dashboard.jpg)
+
+### AI Chat Assistant (with Agent Tool Trace)
+![AI Chat Assistant](docs/screenshots/ai-chat.png)
+
+---
+
 ## Folder Structure
 
 ```text
