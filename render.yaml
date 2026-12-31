@@ -19,7 +19,7 @@ services:
       - key: AGENT_MODE
         value: auto
       - key: AUTH_REQUIRED
-        value: "true"
+        value: "false"
       - key: SEED_DEMO_USERS
         value: "true"
       - key: MCP_AUTOSTART
