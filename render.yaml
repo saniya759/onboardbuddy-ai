@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: onboardbuddy-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DB_BACKEND
+        value: mongodb
+      - key: MONGO_DB_NAME
+        value: onboardbuddy
+      - key: MONGO_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
+      - key: AGENT_MODE
+        value: auto
+      - key: AUTH_REQUIRED
+        value: "true"
+      - key: SEED_DEMO_USERS
+        value: "true"
+      - key: MCP_AUTOSTART
+        value: "false"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INTEGRATION_ENCRYPTION_KEY
+        generateValue: true
+      - key: SMTP_EMAIL
+        sync: false
+      - key: SMTP_APP_PASSWORD
+        sync: false
+      - key: IT_TEAM_EMAIL
+        sync: false
+      - key: MANAGER_EMAIL
+        sync: false
+      - key: SLACK_BOT_TOKEN
+        sync: false
+      - key: SLACK_DEFAULT_CHANNEL
+        sync: false
+      - key: SLACK_NOTIFICATIONS_ENABLED
+        value: "false"
+      - key: TEAMS_WEBHOOK_URL
+        sync: false
+      - key: TEAMS_CHANNEL_NAME
+        sync: false
+      - key: TEAMS_NOTIFICATIONS_ENABLED
+        value: "false"
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_ORG
+        sync: false
