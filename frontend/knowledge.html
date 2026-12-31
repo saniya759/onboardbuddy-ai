@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Handbook &amp; Templates — OnboardBuddy AI</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <div class="page-header">
+      <div>
+        <h2>Company Policies &amp; Onboarding Checklists</h2>
+      </div>
+    </div>
+
+    <div id="kbBanner" class="status-banner hidden"></div>
+
+    <div class="saas-grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h3>Upload Company Policy Document</h3>
+        </div>
+        <form id="uploadForm" class="upload-dropzone">
+          <div class="form-field">
+            <label for="docTitle">Document Title</label>
+            <input id="docTitle" placeholder="e.g., Employee Handbook 2026" />
+          </div>
+          <div class="form-field">
+            <label for="docFile">Select File (.pdf, .docx, .txt, .md — max 10 MB)</label>
+            <input id="docFile" type="file" accept=".pdf,.docx,.txt,.md" required />
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary">Upload &amp; Index Handbook</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Uploaded Documents</h3>
+          <span id="docCount" class="hint"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="saas-table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>File</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="docsBody"></tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin-top:10px;">
+          If no custom documents are uploaded yet, OnboardBuddy falls back to the built-in starter handbook automatically.
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Role Checklist Templates</h3>
+        <div class="form-row">
+          <select id="roleSelect">
+            <option value="backend">backend</option>
+            <option value="frontend">frontend</option>
+            <option value="data">data</option>
+            <option value="general">general</option>
+          </select>
+          <button type="button" id="addTaskRowBtn" class="btn btn-secondary btn-sm">+ Add Task</button>
+          <button type="button" id="saveTemplateBtn" class="btn btn-primary btn-sm">Save Template</button>
+        </div>
+      </div>
+      <p class="hint" style="margin-bottom:12px;">New interns added in your company automatically receive the customized checklist below.</p>
+      <div id="templateRows" class="form-stack"></div>
+    </div>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    const banner = document.getElementById("kbBanner");
+    let templatesMap = {};
+
+    function showBanner(text, kind = "success") {
+      banner.textContent = text;
+      banner.className = `status-banner ${kind}`;
+    }
+
+    async function loadDocs() {
+      const res = await OnboardUI.api("/api/handbook");
+      const docs = res.documents || [];
+      document.getElementById("docCount").textContent = `${docs.length} custom doc(s)`;
+      const body = document.getElementById("docsBody");
+      body.innerHTML = docs.length
+        ? docs
+            .map(
+              (d) => `
+              <tr>
+                <td><strong>${OnboardUI.escapeHtml(d.title)}</strong><div class="hint">by ${OnboardUI.escapeHtml(d.uploaded_by || "HR")}</div></td>
+                <td>${OnboardUI.escapeHtml(d.filename)}</td>
+                <td><button type="button" class="btn btn-danger btn-sm" onclick="removeDoc('${OnboardUI.escapeHtml(d.doc_id)}')">Delete</button></td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="3" class="muted">No custom handbook uploaded yet (using ${res.defaults_available} built-in sections).</td></tr>`;
+    }
+
+    window.removeDoc = async (docId) => {
+      try {
+        await OnboardUI.api(`/api/handbook/${encodeURIComponent(docId)}`, { method: "DELETE" });
+        showBanner("Document removed.");
+        await loadDocs();
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    };
+
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("docFile");
+      if (!fileInput.files.length) return;
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      formData.append("title", document.getElementById("docTitle").value.trim());
+      try {
+        const res = await OnboardUI.api("/api/handbook/upload", { method: "POST", body: formData });
+        showBanner(`Uploaded and indexed "${res.document.title}"!`);
+        e.target.reset();
+        await loadDocs();
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    });
+
+    function renderTemplateRows(role) {
+      const items = templatesMap[role] || [];
+      const wrap = document.getElementById("templateRows");
+      wrap.innerHTML = items
+        .map(
+          (item, idx) => `
+          <div class="queue-item" data-idx="${idx}" style="align-items:flex-start;">
+            <input class="tpl-day" value="${OnboardUI.escapeHtml(item.day_range)}" placeholder="Day 1" style="width:110px;" />
+            <input class="tpl-title" value="${OnboardUI.escapeHtml(item.title)}" placeholder="Task title" style="flex:1; min-width:180px;" />
+            <input class="tpl-desc" value="${OnboardUI.escapeHtml(item.description)}" placeholder="Description" style="flex:2; min-width:220px;" />
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteTemplateRow(${idx})">Remove</button>
+          </div>`
+        )
+        .join("");
+    }
+
+    function readTemplateRows() {
+      return [...document.querySelectorAll("#templateRows .queue-item")].map((row) => ({
+        day_range: row.querySelector(".tpl-day").value.trim() || "Day 1",
+        title: row.querySelector(".tpl-title").value.trim(),
+        description: row.querySelector(".tpl-desc").value.trim(),
+      }));
+    }
+
+    window.deleteTemplateRow = (idx) => {
+      const role = document.getElementById("roleSelect").value;
+      templatesMap[role] = readTemplateRows().filter((_, i) => i !== idx);
+      renderTemplateRows(role);
+    };
+
+    document.getElementById("addTaskRowBtn").addEventListener("click", () => {
+      const role = document.getElementById("roleSelect").value;
+      templatesMap[role] = readTemplateRows().concat([{ day_range: "Day 1", title: "", description: "" }]);
+      renderTemplateRows(role);
+    });
+
+    document.getElementById("roleSelect").addEventListener("change", (e) => {
+      renderTemplateRows(e.target.value);
+    });
+
+    document.getElementById("saveTemplateBtn").addEventListener("click", async () => {
+      const role = document.getElementById("roleSelect").value;
+      const items = readTemplateRows().filter((i) => i.title);
+      try {
+        await OnboardUI.api(`/api/templates/${encodeURIComponent(role)}`, {
+          method: "PUT",
+          body: JSON.stringify({ items }),
+        });
+        templatesMap[role] = items;
+        showBanner(`Saved custom checklist template for '${role}' role.`);
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    });
+
+    OnboardUI.initLayout("knowledge", async () => {
+      try {
+        await loadDocs();
+        const tplRes = await OnboardUI.api("/api/templates");
+        templatesMap = tplRes.templates || {};
+        renderTemplateRows(document.getElementById("roleSelect").value);
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

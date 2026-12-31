@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slack Bot Hub — OnboardBuddy AI</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+  <style>
+    .bot-feed {
+      min-height: 360px; max-height: 520px; overflow-y: auto; padding: 14px;
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 12px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .bot-msg { padding: 12px 15px; border-radius: 12px; border: 1px solid var(--border); font-size: 13.5px; }
+    .bot-msg.user { background: linear-gradient(135deg, #2563eb, #3b82f6); color: #ffffff; border: none; align-self: flex-end; max-width: 85%; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.16); }
+    .bot-msg.user .bot-meta { color: rgba(255, 255, 255, 0.85); }
+    .bot-msg.slack { background: #ffffff; color: var(--text); border-left: 4px solid #10b981; max-width: 92%; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04); }
+    .bot-meta { font-size: 11px; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; gap: 8px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .cmd-chip {
+      background: #f8fafc; border: 1px solid var(--border); color: var(--text-soft);
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .cmd-chip:hover { border-color: #93c5fd; background: var(--accent-soft); color: var(--accent-hover); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <div class="page-header">
+      <div>
+        <h2>Slack Bot Hub</h2>
+        <p class="muted">Active Slack assistant for both <strong>Interns</strong> (FAQs, tickets, checklist, leave) and <strong>HR</strong> (approvals, overview, GitHub invites).</p>
+      </div>
+      <span class="badge badge-green">Slack Block Kit Ready</span>
+    </div>
+
+    <div id="botBanner" class="status-banner hidden"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 id="channelHeading">Slack · #all-new-workspace</h3>
+          <span id="modeSub" class="hint">Active workspace assistant</span>
+        </div>
+        <div class="form-row">
+          <label class="select-wrap" id="modeWrap">
+            <span>Chat As:</span>
+            <select id="botModeSelect">
+              <option value="hr_admin">HR Mode</option>
+              <option value="intern">Intern Mode</option>
+            </select>
+          </label>
+          <label class="form-row muted hidden" id="liveSendWrap" style="font-size:12px;">
+            <input type="checkbox" id="sendLiveCheck" />
+            Also post to real Slack
+          </label>
+        </div>
+      </div>
+
+      <div class="form-stack" style="margin-bottom:12px;">
+        <div class="hint" id="chipsTitle">Quick Commands:</div>
+        <div class="chip-row" id="quickChips"></div>
+      </div>
+
+      <div id="botFeed" class="bot-feed"></div>
+
+      <form id="botForm" class="form-row" style="margin-top:12px;">
+        <input id="botInput" style="flex:1;" placeholder="Type a Slack message (e.g. 'pending tickets', 'overview', or 'meetings')" required />
+        <button type="submit" class="btn btn-primary" id="botSendBtn">Send in Slack</button>
+      </form>
+    </div>
+
+    <div class="card hidden" id="slackMeetCard">
+      <div class="card-header">
+        <h3>Schedule 1-on-1 Teams Meeting via Slack Bot</h3>
+        <span class="badge badge-purple">HR Only &middot; Direct Teams Link Email</span>
+      </div>
+      <p class="muted" style="margin-bottom:10px;">
+        Select an intern and paste a Microsoft Teams link — sends a Slack Bot command with <strong>Preview &rarr; Confirm</strong> and emails the clickable Teams link directly (no <code>.ics</code> file).
+      </p>
+      <form id="slackMeetForm" class="form-stack">
+        <div class="form-row">
+          <div class="form-field" style="flex:1;">
+            <label>Intern</label>
+            <select id="botMtgInternSelect" required></select>
+          </div>
+          <div class="form-field" style="flex:1;">
+            <label>Send Teams Link To (Email)</label>
+            <input id="botMtgEmailInput" type="email" placeholder="intern@company.com" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field" style="flex:2;">
+            <label>Meeting Topic</label>
+            <input id="botMtgTopicInput" type="text" value="Week 1 Onboarding Check-in" placeholder="Week 1 Onboarding Check-in" required />
+          </div>
+          <div class="form-field" style="flex:1;">
+            <label>Date</label>
+            <input id="botMtgDateInput" type="date" required />
+          </div>
+          <div class="form-field" style="flex:1;">
+            <label>Time</label>
+            <input id="botMtgTimeInput" type="text" value="11:00 AM" placeholder="11:00 AM" required />
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Microsoft Teams Meeting Link</label>
+          <input id="botMtgLinkInput" type="url" placeholder="https://teams.microsoft.com/meet/..." />
+          <div class="hint" id="botMtgLinkHint">Teams &rarr; <strong>Calendar</strong> &rarr; <strong>Meet now</strong> &rarr; <strong>Get a link to share</strong> (or save Default Link in <a href="/integrations" style="color:var(--accent);">Integrations</a>).</div>
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary btn-sm">Send Schedule Command to Slack Bot</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card" id="botSetupCards">
+      <div class="card-header">
+        <h3>How Real Slack Workspace Connects</h3>
+        <span class="badge badge-green">Events + Slash</span>
+      </div>
+      <p class="muted" style="margin-bottom:8px;">In Slack App settings, connect your token in <a href="/integrations" style="color:var(--accent); font-weight:600;">Integrations</a> and point webhooks to:</p>
+      <div class="form-stack">
+        <div class="queue-item"><span>Events API URL</span><code>/api/bot/slack/events</code></div>
+        <div class="queue-item"><span>Slash Command <code>/onboardbuddy</code></span><code>/api/bot/slack/commands</code></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    const feed = document.getElementById("botFeed");
+    const modeSelect = document.getElementById("botModeSelect");
+    const banner = document.getElementById("botBanner");
+
+    const HR_CHIPS = [
+      { label: "Help / Commands", text: "help" },
+      { label: "Interns Overview", text: "overview" },
+      { label: "Pending Tickets", text: "pending tickets" },
+      { label: "Pending Leaves", text: "pending leaves" },
+      { label: "Scheduled Meetings", text: "meetings" },
+      { label: "Preview Resolve Ticket #1", text: "resolve ticket 1" },
+      { label: "Preview Approve Leave #1", text: "approve leave 1" },
+    ];
+
+    const INTERN_CHIPS = [
+      { label: "My Checklist", text: "Show my onboarding checklist" },
+      { label: "WFH & Leave Policy", text: "What is our WFH and leave policy?" },
+      { label: "Request Jira Access", text: "I don't have Jira access, please raise a ticket" },
+      { label: "Apply Leave", text: "Apply casual leave on 2026-12-24 for family function" },
+    ];
+
+    function syncBotMeetEmail() {
+      const sel = document.getElementById("botMtgInternSelect");
+      const emailInp = document.getElementById("botMtgEmailInput");
+      if (!sel || !emailInp) return;
+      const found = (OnboardUI.state.interns || []).find((i) => String(i.id) === String(sel.value));
+      if (found) emailInp.value = found.email || "";
+    }
+
+    function populateSlackMeetCard() {
+      const sel = document.getElementById("botMtgInternSelect");
+      const dateInp = document.getElementById("botMtgDateInput");
+      if (dateInp && !dateInp.value) {
+        dateInp.value = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      }
+      if (!sel) return;
+      const interns = OnboardUI.state.interns || [];
+      const prev = sel.value;
+      sel.innerHTML = interns.length
+        ? interns.map((i) => `<option value="${i.id}">${OnboardUI.escapeHtml(i.name)} (${OnboardUI.escapeHtml(i.role)})</option>`).join("")
+        : `<option value="">No interns yet</option>`;
+      if (prev && interns.some((i) => String(i.id) === prev)) sel.value = prev;
+      syncBotMeetEmail();
+    }
+
+    function getEffectiveMode() {
+      const role = OnboardUI.state.user?.role || "intern";
+      if (role === "intern") return "intern";
+      return modeSelect.value || "hr_admin";
+    }
+
+    function updateUiMode() {
+      const role = OnboardUI.state.user?.role || "intern";
+      const isHrAdmin = role === "hr_admin";
+      document.getElementById("modeWrap").classList.toggle("hidden", !isHrAdmin);
+      document.getElementById("liveSendWrap").classList.toggle("hidden", !isHrAdmin);
+      document.getElementById("botSetupCards").classList.toggle("hidden", !isHrAdmin);
+
+      const mode = getEffectiveMode();
+      const showHrMeet = isHrAdmin && mode !== "intern";
+      document.getElementById("slackMeetCard").classList.toggle("hidden", !showHrMeet);
+      document.getElementById("channelHeading").textContent =
+        mode === "intern" ? "Slack · @OnboardBuddy DM" : "Slack · #all-new-workspace";
+      document.getElementById("modeSub").textContent =
+        mode === "intern"
+          ? "Intern self-service assistant (FAQs, checklist, tickets, leaves)"
+          : "HR command assistant (company-wide oversight, approvals & 1-on-1 Teams meets)";
+
+      const chips = mode === "intern" ? INTERN_CHIPS : HR_CHIPS;
+      const chipBox = document.getElementById("quickChips");
+      chipBox.innerHTML = chips
+        .map((c) => `<button type="button" class="cmd-chip" data-text="${OnboardUI.escapeHtml(c.text)}">${OnboardUI.escapeHtml(c.label)}</button>`)
+        .join("");
+      chipBox.querySelectorAll(".cmd-chip").forEach((btn) => {
+        btn.addEventListener("click", () => sendBotMessage(btn.dataset.text));
+      });
+    }
+
+    function appendMessage(kind, senderLabel, bodyHtml, confirmCmd = null, deliveryNote = "") {
+      const div = document.createElement("div");
+      div.className = `bot-msg ${kind}`;
+      div.innerHTML = `
+        <div class="bot-meta">
+          <strong>${OnboardUI.escapeHtml(senderLabel)}</strong>
+          <span>${new Date().toLocaleTimeString()}</span>
+        </div>
+        <div>${bodyHtml}</div>
+        ${deliveryNote ? `<div class="hint" style="margin-top:6px;">${OnboardUI.escapeHtml(deliveryNote)}</div>` : ""}
+      `;
+      if (confirmCmd) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-success btn-sm";
+        btn.style.marginTop = "8px";
+        btn.textContent = "Confirm & Execute Action";
+        btn.addEventListener("click", () => {
+          btn.disabled = true;
+          sendBotMessage(confirmCmd);
+        });
+        div.appendChild(btn);
+      }
+      feed.appendChild(div);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    async function sendBotMessage(text) {
+      const clean = (text || "").trim();
+      if (!clean) return;
+      const mode = getEffectiveMode();
+      const activeIntern = OnboardUI.getActiveIntern();
+      const who = mode === "intern"
+        ? `You (${activeIntern ? activeIntern.name : "Intern"}) via Slack`
+        : `You (${OnboardUI.state.user?.role || "HR"}) via Slack`;
+      appendMessage("user", who, OnboardUI.formatMessageText(clean));
+
+      try {
+        const res = await OnboardUI.api("/api/bot/simulate", {
+          method: "POST",
+          body: JSON.stringify({
+            platform: "slack",
+            message: clean,
+            mode: mode,
+            intern_id: activeIntern ? activeIntern.id : null,
+            send_live: document.getElementById("sendLiveCheck").checked,
+          }),
+        });
+        let deliveryNote = "";
+        if (res.delivery) {
+          deliveryNote = res.delivery.sent
+            ? "Delivered live to Slack channel!"
+            : `Live push skipped: ${res.delivery.reason || res.delivery.error || "not configured"}`;
+        }
+        appendMessage(
+          "slack",
+          `OnboardBuddy App (Slack Block Kit · ${res.mode})`,
+          OnboardUI.formatMessageText(res.reply || "(empty response)"),
+          res.confirm_command || null,
+          deliveryNote
+        );
+      } catch (err) {
+        banner.textContent = err.message;
+        banner.className = "status-banner error";
+      }
+    }
+
+    modeSelect.addEventListener("change", updateUiMode);
+    document.getElementById("botMtgInternSelect").addEventListener("change", syncBotMeetEmail);
+
+    document.getElementById("slackMeetForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const internId = document.getElementById("botMtgInternSelect").value;
+      const email = document.getElementById("botMtgEmailInput").value.trim();
+      const topic = document.getElementById("botMtgTopicInput").value.trim();
+      const date = document.getElementById("botMtgDateInput").value.trim();
+      const time = document.getElementById("botMtgTimeInput").value.trim();
+      const link = document.getElementById("botMtgLinkInput").value.trim();
+      if (!internId) {
+        banner.textContent = "Please add/select an intern first.";
+        banner.className = "status-banner error";
+        return;
+      }
+      const parts = [`schedule meeting ${internId}`, date, time, topic];
+      if (link) parts.push(link);
+      if (email) parts.push(email);
+      await sendBotMessage(parts.join(" | "));
+    });
+
+    document.getElementById("botForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("botInput");
+      const val = input.value;
+      input.value = "";
+      await sendBotMessage(val);
+    });
+
+    OnboardUI.initLayout("bots", async () => {
+      const role = OnboardUI.state.user?.role || "intern";
+      modeSelect.value = role === "intern" ? "intern" : "hr_admin";
+      populateSlackMeetCard();
+      if (role === "hr_admin") {
+        OnboardUI.api("/api/integrations")
+          .then((intRes) => {
+            const teamsCfg = (intRes.integrations || []).find((x) => x.provider === "teams");
+            const defLink = teamsCfg?.meta?.default_meet_link || "";
+            const linkInp = document.getElementById("botMtgLinkInput");
+            if (linkInp && !linkInp.value && defLink) linkInp.value = defLink;
+          })
+          .catch(() => {});
+      }
+      updateUiMode();
+      if (!feed.children.length) {
+        appendMessage(
+          "slack",
+          "OnboardBuddy Slack Bot",
+          OnboardUI.formatMessageText(
+            role === "intern"
+              ? "Hi! Main OnboardBuddy AI hoon. Aap Slack style me apna checklist, company policy, ticket ya leave yahan se manage kar sakte hain."
+              : "Hi! HR Slack Bot active hai. Yahan se interns overview, approvals, aur **1-on-1 Teams meetings** schedule karke direct email bhej sakte hain."
+          )
+        );
+      }
+    });
+  </script>
+</body>
+</html>

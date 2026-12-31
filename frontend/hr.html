@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HR Command Dashboard — OnboardBuddy AI</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <div class="page-header">
+      <div>
+        <h2 id="hubTitle">HR Command Dashboard</h2>
+      </div>
+    </div>
+
+    <div id="hrBanner" class="status-banner hidden"></div>
+
+    <div class="kpi-grid" id="kpiGrid"></div>
+
+    <div class="saas-grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h3>Pending IT Access Tickets</h3>
+          <span class="hint">Preview → Confirm safety</span>
+        </div>
+        <div id="ticketQueue" class="form-stack" style="max-height:360px; overflow-y:auto;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Pending Leave Approvals</h3>
+          <span class="hint">Preview → Confirm safety</span>
+        </div>
+        <div id="leaveQueue" class="form-stack" style="max-height:360px; overflow-y:auto;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Intern Onboarding Progress</h3>
+        <span id="delayedSummary" class="hint"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="saas-table">
+          <thead>
+            <tr>
+              <th>Intern</th>
+              <th>Role</th>
+              <th>Progress</th>
+              <th>Open Tickets</th>
+              <th>Pending Leaves</th>
+            </tr>
+          </thead>
+          <tbody id="internProgressBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    const banner = document.getElementById("hrBanner");
+
+    function showBanner(text, kind = "success") {
+      banner.textContent = text;
+      banner.className = `status-banner ${kind}`;
+    }
+
+    async function loadDashboard() {
+      document.getElementById("hubTitle").textContent = "HR Command Dashboard";
+
+      const data = await OnboardUI.api("/api/analytics");
+      const k = data.kpis;
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <span class="kpi-label">Active Interns</span>
+          <span class="kpi-value">${k.active_interns}</span>
+          <span class="kpi-sub">Isolated tenant records</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">1-on-1 Check-ins</span>
+          <span class="kpi-value">${k.scheduled_meetings ?? 0}</span>
+          <span class="kpi-sub">${
+            k.active_interns === 0
+              ? "No interns yet"
+              : k.interns_pending_meeting === 0
+              ? "Scheduled &middot; All interns covered"
+              : `Scheduled &middot; ${k.interns_pending_meeting} intern${k.interns_pending_meeting > 1 ? "s" : ""} remaining`
+          }</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Completion Rate</span>
+          <span class="kpi-value">${k.completion_rate}%</span>
+          <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${k.completion_rate}%"></div></div>
+          <span class="kpi-sub">${k.completed_tasks}/${k.total_tasks} tasks done</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Pending Approvals</span>
+          <span class="kpi-value">${k.pending_tickets + k.pending_leaves}</span>
+          <span class="kpi-sub">${k.pending_tickets} IT tickets &middot; ${k.pending_leaves} leaves</span>
+        </div>
+      `;
+
+      const delayed = (data.delayed_systems || []).map((d) => `${d.system_name} (${d.count})`).join(", ");
+      document.getElementById("delayedSummary").textContent = delayed
+        ? `Most delayed IT access: ${delayed}`
+        : "No pending IT bottlenecks";
+
+      const tq = document.getElementById("ticketQueue");
+      if (!data.pending_ticket_queue.length) {
+        tq.innerHTML = `<p class="muted">All IT tickets are resolved.</p>`;
+      } else {
+        tq.innerHTML = data.pending_ticket_queue
+          .map(
+            (t) => `
+            <div class="queue-item">
+              <div>
+                <strong>${OnboardUI.escapeHtml(t.ticket_code)} &middot; ${OnboardUI.escapeHtml(t.system_name)}</strong>
+                <div class="hint">${OnboardUI.escapeHtml(t.intern_name)} &middot; Priority: ${OnboardUI.escapeHtml(t.priority)} &middot; Status: ${OnboardUI.escapeHtml(t.status)}</div>
+              </div>
+              <button type="button" class="btn btn-success btn-sm" onclick="previewResolveTicket(${t.id})">Resolve</button>
+            </div>`
+          )
+          .join("");
+      }
+
+      const lq = document.getElementById("leaveQueue");
+      if (!data.pending_leave_queue.length) {
+        lq.innerHTML = `<p class="muted">No pending leave requests.</p>`;
+      } else {
+        lq.innerHTML = data.pending_leave_queue
+          .map(
+            (l) => `
+            <div class="queue-item">
+              <div>
+                <strong>${OnboardUI.escapeHtml(l.leave_code)} &middot; ${OnboardUI.escapeHtml(l.intern_name)}</strong>
+                <div class="hint">${OnboardUI.escapeHtml(l.leave_type)} on ${OnboardUI.escapeHtml(l.leave_date)} &middot; ${OnboardUI.escapeHtml(l.reason)}</div>
+              </div>
+              <div class="form-row">
+                <button type="button" class="btn btn-success btn-sm" onclick="previewLeave(${l.id}, true)">Approve</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="previewLeave(${l.id}, false)">Reject</button>
+              </div>
+            </div>`
+          )
+          .join("");
+      }
+
+      const ip = document.getElementById("internProgressBody");
+      ip.innerHTML = data.interns.length
+        ? data.interns
+            .map(
+              (i) => `
+              <tr>
+                <td><strong>${OnboardUI.escapeHtml(i.name)}</strong><div class="hint">${OnboardUI.escapeHtml(i.email)}</div></td>
+                <td>${OnboardUI.escapeHtml(i.role)}</td>
+                <td style="min-width:150px;">
+                  <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${i.completion_percent}%"></div></div>
+                  <div class="hint">${i.completed_tasks}/${i.total_tasks} (${i.completion_percent}%)</div>
+                </td>
+                <td>${i.open_tickets_count}</td>
+                <td>${i.pending_leaves_count}</td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="5" class="muted">No interns found in this workspace yet.</td></tr>`;
+    }
+
+    window.previewResolveTicket = async (ticketId) => {
+      const prev = await OnboardUI.api("/api/hr/actions/resolve-ticket", {
+        method: "POST",
+        body: JSON.stringify({ ticket_id: ticketId, confirm: false }),
+      });
+      if (!prev.ok) return showBanner(prev.error || "Could not preview ticket.", "error");
+      OnboardUI.showConfirmModal("Confirm Ticket Resolution", prev.message, async () => {
+        const res = await OnboardUI.api("/api/hr/actions/resolve-ticket", {
+          method: "POST",
+          body: JSON.stringify({ ticket_id: ticketId, confirm: true }),
+        });
+        showBanner(res.message || "Ticket resolved!", res.ok ? "success" : "error");
+        await loadDashboard();
+      });
+    };
+
+    window.previewLeave = async (leaveId, approve) => {
+      const prev = await OnboardUI.api("/api/hr/actions/decide-leave", {
+        method: "POST",
+        body: JSON.stringify({ leave_id: leaveId, approve, confirm: false }),
+      });
+      if (!prev.ok) return showBanner(prev.error || "Could not preview leave.", "error");
+      OnboardUI.showConfirmModal(approve ? "Confirm Leave Approval" : "Confirm Leave Rejection", prev.message, async () => {
+        const res = await OnboardUI.api("/api/hr/actions/decide-leave", {
+          method: "POST",
+          body: JSON.stringify({ leave_id: leaveId, approve, confirm: true }),
+        });
+        showBanner(res.message || "Leave updated!", res.ok ? "success" : "error");
+        await loadDashboard();
+      });
+    };
+
+    OnboardUI.initLayout("hr", async () => {
+      try {
+        await loadDashboard();
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

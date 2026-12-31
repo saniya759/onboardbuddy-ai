@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OnboardBuddy AI — AI Chat</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <section class="card chat-page-card">
+      <div class="card-header">
+        <div>
+          <h3>Chat with OnboardBuddy AI</h3>
+          <p id="chatInternSubtitle" class="muted">Loading intern profile...</p>
+        </div>
+        <button id="clearChatBtn" class="btn btn-ghost">Clear Chat</button>
+      </div>
+
+      <div class="quick-prompts" id="quickPrompts">
+        <button class="chip" data-prompt="Show my onboarding checklist">Show my checklist</button>
+        <button class="chip" data-prompt="I don't have access to GitHub and VPN, please raise a ticket">Request GitHub &amp; VPN access</button>
+        <button class="chip" data-prompt="What are the office timings, WFH, and leave policies?">WFH &amp; leave policy?</button>
+        <button class="chip" data-prompt="I have completed the GitHub access task">Mark GitHub task done</button>
+        <button class="chip" data-prompt="Apply for exam leave on 2026-12-18 because of my university semester exam">Apply Exam Leave</button>
+        <button class="chip" data-prompt="Generate a progress summary for my manager">Onboarding summary</button>
+      </div>
+
+      <div id="chatMessages" class="chat-messages"></div>
+
+      <form id="chatForm" class="chat-input-row">
+        <input
+          id="chatInput"
+          type="text"
+          placeholder="Ask OnboardBuddy AI... (e.g., I need Jira access)"
+          autocomplete="off"
+          required
+        />
+        <button id="sendBtn" type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    const els = {
+      subtitle: document.getElementById("chatInternSubtitle"),
+      messages: document.getElementById("chatMessages"),
+      form: document.getElementById("chatForm"),
+      input: document.getElementById("chatInput"),
+      sendBtn: document.getElementById("sendBtn"),
+      clearBtn: document.getElementById("clearChatBtn"),
+    };
+
+    let isSending = false;
+
+    function appendMessage(msg) {
+      const div = document.createElement("div");
+      div.className = `msg ${msg.role}`;
+
+      let html = `<div>${OnboardUI.formatMessageText(msg.content)}</div>`;
+      const traces = msg.tool_trace || msg.tool_calls || [];
+      if (msg.role === "assistant" && traces.length > 0) {
+        const stepsHtml = traces
+          .map(
+            (t) =>
+              `<div class="tool-step"><strong>${OnboardUI.escapeHtml(t.tool)}</strong>(${OnboardUI.escapeHtml(JSON.stringify(t.args || {}))})<br/>→ ${OnboardUI.escapeHtml(JSON.stringify(t.result || {}))}</div>`
+          )
+          .join("");
+
+        const quickLinks = [];
+        if (traces.some((t) => t.tool === "update_onboarding_progress" || t.tool === "get_onboarding_checklist")) {
+          quickLinks.push(`<a href="/checklist" class="btn btn-secondary btn-xs">Open Checklist →</a>`);
+        }
+        if (traces.some((t) => t.tool === "create_access_ticket")) {
+          quickLinks.push(`<a href="/tickets" class="btn btn-secondary btn-xs">Open IT Tickets →</a>`);
+        }
+        if (traces.some((t) => ["get_manager_summary", "apply_intern_leave"].includes(t.tool))) {
+          quickLinks.push(`<a href="/summary" class="btn btn-secondary btn-xs">Open Summary →</a>`);
+        }
+
+        const linkRow = quickLinks.length
+          ? `<div class="btn-group" style="margin-top:8px;">${quickLinks.join("")}</div>`
+          : "";
+
+        html += `
+          ${linkRow}
+          <details class="tool-trace">
+            <summary>Agent Tool Trace (${traces.length} tool call${traces.length > 1 ? "s" : ""})</summary>
+            ${stepsHtml}
+          </details>
+        `;
+      }
+
+      div.innerHTML = html;
+      els.messages.appendChild(div);
+      els.messages.scrollTop = els.messages.scrollHeight;
+    }
+
+    function renderChatHistory(messages = []) {
+      els.messages.innerHTML = "";
+      if (!messages.length) {
+        appendMessage({
+          role: "assistant",
+          content:
+            "Hi! I'm **OnboardBuddy AI**. Ask me to view your onboarding checklist, check company policies, raise IT access tickets, or mark tasks complete!",
+          tool_trace: [],
+        });
+        return;
+      }
+      messages.forEach(appendMessage);
+    }
+
+    async function loadInternChat(intern) {
+      if (!intern) {
+        els.subtitle.textContent = "No intern found. Go to Interns page to add one.";
+        return;
+      }
+      els.subtitle.textContent = `Chatting as ${intern.name} (${intern.role.toUpperCase()})`;
+      const res = await OnboardUI.api(`/api/chat/${intern.id}`);
+      renderChatHistory(res.messages);
+    }
+
+    async function sendMessage(text) {
+      const intern = OnboardUI.getActiveIntern();
+      const trimmed = text.trim();
+      if (!trimmed || !intern || isSending) return;
+
+      isSending = true;
+      els.sendBtn.disabled = true;
+      els.input.value = "";
+      appendMessage({ role: "user", content: trimmed });
+
+      try {
+        const res = await OnboardUI.api("/api/chat", {
+          method: "POST",
+          body: JSON.stringify({ intern_id: intern.id, message: trimmed }),
+        });
+        OnboardUI.updateEngineBadge(res.engine);
+        appendMessage({
+          role: "assistant",
+          content: res.reply,
+          tool_calls: res.tool_calls,
+        });
+      } catch (err) {
+        appendMessage({
+          role: "assistant",
+          content: `⚠️ Error: ${err.message}`,
+          tool_calls: [],
+        });
+      } finally {
+        isSending = false;
+        els.sendBtn.disabled = false;
+        els.input.focus();
+      }
+    }
+
+    els.form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendMessage(els.input.value);
+    });
+
+    document.getElementById("quickPrompts").addEventListener("click", (e) => {
+      const btn = e.target.closest(".chip");
+      if (btn) sendMessage(btn.dataset.prompt);
+    });
+
+    els.clearBtn.addEventListener("click", async () => {
+      const intern = OnboardUI.getActiveIntern();
+      if (!intern) return;
+      await OnboardUI.api(`/api/chat/${intern.id}`, { method: "DELETE" });
+      renderChatHistory([]);
+    });
+
+    OnboardUI.initLayout("chat", loadInternChat).catch((err) => {
+      els.messages.innerHTML = `<div class="msg assistant">⚠️ Failed to connect: ${OnboardUI.escapeHtml(err.message)}</div>`;
+    });
+  </script>
+</body>
+</html>

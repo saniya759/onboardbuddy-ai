@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OnboardBuddy AI — Summary</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <div class="page-header">
+      <div>
+        <h2>Onboarding Progress Report</h2>
+      </div>
+      <div class="btn-group">
+        <a href="/checklist" id="manageTasksBtn" class="btn btn-primary">Manage Tasks</a>
+      </div>
+    </div>
+
+    <section id="summaryGrid" class="grid-2"></section>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    const els = {
+      grid: document.getElementById("summaryGrid"),
+    };
+
+    async function loadSummary(intern) {
+      if (!intern) {
+        els.grid.innerHTML = '<div class="card"><p class="muted">No intern selected.</p></div>';
+        return;
+      }
+
+      const [summary, meetingsRes, leavesRes] = await Promise.all([
+        OnboardUI.api(`/api/summary/${intern.id}`),
+        OnboardUI.api(`/api/meetings/${intern.id}`),
+        OnboardUI.api(`/api/leaves/${intern.id}`),
+      ]);
+      const meetings = meetingsRes.meetings || [];
+      const leaves = leavesRes.leaves || [];
+      const stats = summary.completion_stats;
+
+      const completedHtml = summary.completed_tasks.length
+        ? `<ul>${summary.completed_tasks.map((t) => `<li>${OnboardUI.escapeHtml(t)}</li>`).join("")}</ul>`
+        : '<p class="muted" style="margin-top:6px;">No tasks completed yet.</p>';
+
+      const remainingHtml = summary.remaining_tasks.length
+        ? `<ul>${summary.remaining_tasks.map((t) => `<li>${OnboardUI.escapeHtml(t)}</li>`).join("")}</ul>`
+        : '<p class="muted" style="margin-top:6px;">All tasks completed!</p>';
+
+      const blockersHtml = summary.open_tickets.length
+        ? `<ul>${summary.open_tickets
+            .map(
+              (t) =>
+                `<li><strong>${OnboardUI.escapeHtml(t.ticket_code)}</strong> — ${OnboardUI.escapeHtml(t.system_name)} (${OnboardUI.escapeHtml(t.priority)})</li>`
+            )
+            .join("")}</ul>`
+        : '<p class="muted" style="margin-top:6px;">No open IT blockers.</p>';
+
+      const statusBadgeCls =
+        summary.readiness_status === "Onboarding Complete"
+          ? "badge-green"
+          : summary.open_tickets.length
+          ? "badge-amber"
+          : "badge-blue";
+
+      const meetingsHtml = meetings.length
+        ? `<div class="form-stack">${meetings
+            .map((m) => {
+              const joinBtn = m.meet_link
+                ? `<a href="${OnboardUI.escapeHtml(m.meet_link)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-xs">Join Teams Meet &nearr;</a>`
+                : `<span class="badge badge-neutral">Link via Email</span>`;
+              return `
+                <div class="queue-item">
+                  <div>
+                    <strong>${OnboardUI.escapeHtml(m.meeting_code)} &middot; ${OnboardUI.escapeHtml(m.topic)}</strong>
+                    <div class="hint">${OnboardUI.escapeHtml(m.scheduled_date)} at ${OnboardUI.escapeHtml(m.scheduled_time)}</div>
+                  </div>
+                  ${joinBtn}
+                </div>`;
+            })
+            .join("")}</div>`
+        : '<p class="muted" style="margin-top:6px;">No 1-on-1 check-ins scheduled by HR yet.</p>';
+
+      const role = OnboardUI.state.user?.role || "intern";
+      const canDecideLeave = role === "hr_admin";
+      const manageBtn = document.getElementById("manageTasksBtn");
+      if (manageBtn) manageBtn.classList.toggle("hidden", role !== "intern");
+
+      const leavesHtml = leaves.length
+        ? leaves
+            .map((l) => {
+              const badgeCls =
+                l.status === "approved" ? "badge-green" : l.status === "rejected" ? "badge-neutral" : "badge-amber";
+              const actions =
+                canDecideLeave && l.status === "pending_approval"
+                  ? `<div class="btn-group" style="margin-top:6px;">
+                       <button class="btn btn-primary btn-xs leave-action" data-id="${l.id}" data-status="approved">Approve</button>
+                       <button class="btn btn-secondary btn-xs leave-action" data-id="${l.id}" data-status="rejected">Reject</button>
+                     </div>`
+                  : "";
+              return `
+                <div class="ticket-item" style="margin-top:8px;">
+                  <div class="ticket-top">
+                    <span class="ticket-code">${OnboardUI.escapeHtml(l.leave_code)} • ${OnboardUI.escapeHtml(l.leave_type.toUpperCase())} (${OnboardUI.escapeHtml(l.leave_date)})</span>
+                    <span class="badge ${badgeCls}">${OnboardUI.escapeHtml(l.status)}</span>
+                  </div>
+                  <div class="muted">${OnboardUI.escapeHtml(l.reason)}</div>
+                  ${actions}
+                </div>
+              `;
+            })
+            .join("")
+        : '<p class="muted" style="margin-top:6px;">No leave requests submitted.</p>';
+
+      els.grid.innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h3>Intern Readiness Overview</h3>
+            <span class="badge ${statusBadgeCls}">${OnboardUI.escapeHtml(summary.readiness_status)}</span>
+          </div>
+          <div class="summary-block">
+            <p><strong>Intern:</strong> ${OnboardUI.escapeHtml(summary.intern_name)} (${OnboardUI.escapeHtml(summary.role.toUpperCase())})</p>
+            <p><strong>Join Date:</strong> ${OnboardUI.escapeHtml(summary.join_date)}</p>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${stats.percent}%"></div>
+          </div>
+          <p class="muted"><strong>${stats.completed} of ${stats.total}</strong> tasks completed (${stats.percent}%)</p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Open IT Access Blockers</h3>
+            <span class="badge badge-neutral">${summary.open_tickets.length}</span>
+          </div>
+          <div class="summary-block">${blockersHtml}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Completed Tasks</h3>
+            <span class="badge badge-green">${summary.completed_tasks.length}</span>
+          </div>
+          <div class="summary-block">${completedHtml}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Remaining Tasks</h3>
+            <span class="badge badge-amber">${summary.remaining_tasks.length}</span>
+          </div>
+          <div class="summary-block">${remainingHtml}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Scheduled 1-on-1 Check-ins</h3>
+            <span class="badge badge-blue">${meetings.length}</span>
+          </div>
+          <div class="summary-block">${meetingsHtml}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Leave Requests</h3>
+            <span class="badge badge-neutral">${leaves.length}</span>
+          </div>
+          <div>${leavesHtml}</div>
+        </div>
+      `;
+
+      document.querySelectorAll(".leave-action").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await OnboardUI.api(`/api/leaves/${btn.dataset.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: btn.dataset.status }),
+          });
+          await loadSummary(OnboardUI.getActiveIntern());
+        });
+      });
+
+    }
+
+    OnboardUI.initLayout("summary", loadSummary);
+  </script>
+</body>
+</html>

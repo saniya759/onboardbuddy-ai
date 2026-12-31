@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Integrations — OnboardBuddy AI</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+      <div class="page-header">
+        <div>
+          <h2>One-Click Company Integrations</h2>
+        </div>
+        <a href="/bots" class="btn btn-primary btn-sm">Open Slack Bot Hub</a>
+      </div>
+
+    <div id="intBanner" class="status-banner hidden"></div>
+
+    <div class="saas-grid-2" id="integrationsGrid"></div>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    const banner = document.getElementById("intBanner");
+
+    function showBanner(text, kind = "success") {
+      banner.textContent = text;
+      banner.className = `status-banner ${kind}`;
+    }
+
+    function statusBadge(item) {
+      if (item.connected && item.source === "database_encrypted") {
+        return `<span class="badge badge-green">Connected (Encrypted DB)</span>`;
+      }
+      if (item.connected && item.source === "env_fallback") {
+        return `<span class="badge badge-amber">Active (.env Fallback)</span>`;
+      }
+      return `<span class="badge badge-neutral">Not Connected</span>`;
+    }
+
+    function renderCard(item) {
+      const m = item.meta || {};
+      let fieldsHtml = "";
+      if (item.provider === "github") {
+        fieldsHtml = `
+          <div class="form-field">
+            <label>GitHub Organization</label>
+            <input name="org" value="${OnboardUI.escapeHtml(m.org || "")}" placeholder="your-org-name" />
+          </div>
+          <div class="form-field">
+            <label>GitHub Token ${m.token_preview ? `(saved: ${OnboardUI.escapeHtml(m.token_preview)})` : ""}</label>
+            <input name="token" type="password" placeholder="Leave blank to keep existing token" />
+          </div>`;
+      } else if (item.provider === "slack") {
+        fieldsHtml = `
+          <div class="form-field">
+            <label>Default Channel</label>
+            <input name="default_channel" value="${OnboardUI.escapeHtml(m.default_channel || "")}" placeholder="#hr-onboarding" />
+          </div>
+          <div class="form-field">
+            <label>Bot Token (xoxb-...) ${m.token_preview ? `(saved: ${OnboardUI.escapeHtml(m.token_preview)})` : ""}</label>
+            <input name="bot_token" type="password" placeholder="Leave blank to keep existing token" />
+          </div>
+          <div class="form-field">
+            <label>Signing Secret (optional, for Events API) ${m.has_signing_secret ? "(saved)" : ""}</label>
+            <input name="signing_secret" type="password" placeholder="Leave blank to keep or skip signature check" />
+          </div>
+          <label class="form-row muted" style="font-size:12.5px;">
+            <input type="checkbox" name="notifications_enabled" ${m.notifications_enabled ? "checked" : ""} />
+            Auto-notify Slack on new tickets &amp; leaves
+          </label>`;
+      } else if (item.provider === "teams") {
+        fieldsHtml = `
+          <div class="form-field">
+            <label>Teams Channel Name</label>
+            <input name="channel_name" value="${OnboardUI.escapeHtml(m.channel_name || "")}" placeholder="General or alerts" />
+          </div>
+          <div class="form-field">
+            <label>Incoming / Workflow Webhook URL ${m.webhook_preview ? `(saved: ${OnboardUI.escapeHtml(m.webhook_preview)})` : ""}</label>
+            <input name="webhook_url" type="password" placeholder="Leave blank to keep existing webhook URL" />
+            <div class="hint">Teams Channel → <code>...</code> → <strong>Workflows</strong> → <em>Post to a channel when a webhook request is received</em>.</div>
+          </div>
+          <div class="form-field">
+            <label>Default Microsoft Teams Meet Link (Optional, used for 1-on-1 emails)</label>
+            <input name="default_meet_link" value="${OnboardUI.escapeHtml(m.default_meet_link || "")}" placeholder="https://teams.microsoft.com/meet/..." />
+            <div class="hint">Get once in 3 sec: Teams → <strong>Calendar</strong> → <strong>Meet now</strong> → <strong>Get a link to share</strong>.</div>
+          </div>
+          <details style="margin:2px 0;">
+            <summary class="hint" style="cursor:pointer;">Optional: Auto-generate unique Teams links via Microsoft Graph API ${m.graph_configured ? "(Configured)" : ""}</summary>
+            <div class="form-stack" style="margin-top:8px;">
+              <div class="form-row">
+                <div class="form-field" style="flex:1;">
+                  <label>Azure Tenant ID</label>
+                  <input name="graph_tenant_id" value="${OnboardUI.escapeHtml(m.graph_tenant_id || "")}" placeholder="tenant-guid" />
+                </div>
+                <div class="form-field" style="flex:1;">
+                  <label>Azure Client ID</label>
+                  <input name="graph_client_id" value="${OnboardUI.escapeHtml(m.graph_client_id || "")}" placeholder="client-guid" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-field" style="flex:1;">
+                  <label>Client Secret ${m.has_graph_secret ? "(saved)" : ""}</label>
+                  <input name="graph_client_secret" type="password" placeholder="Leave blank to keep secret" />
+                </div>
+                <div class="form-field" style="flex:1;">
+                  <label>Organizer Email</label>
+                  <input name="graph_organizer_email" value="${OnboardUI.escapeHtml(m.graph_organizer_email || "")}" placeholder="hr@company.com" />
+                </div>
+              </div>
+            </div>
+          </details>
+          <label class="form-row muted" style="font-size:12.5px;">
+            <input type="checkbox" name="notifications_enabled" ${m.notifications_enabled ? "checked" : ""} />
+            Auto-notify Microsoft Teams on new tickets, leaves &amp; meetings
+          </label>`;
+      } else if (item.provider === "email") {
+        fieldsHtml = `
+          <div class="form-field">
+            <label>Sender Gmail (SMTP_EMAIL)</label>
+            <input name="smtp_email" value="${OnboardUI.escapeHtml(m.smtp_email || "")}" placeholder="hr-bot@gmail.com" />
+          </div>
+          <div class="form-field">
+            <label>Gmail App Password ${m.password_preview ? `(saved: ${OnboardUI.escapeHtml(m.password_preview)})` : ""}</label>
+            <input name="smtp_app_password" type="password" placeholder="Leave blank to keep existing password" />
+          </div>
+          <div class="form-row">
+            <div class="form-field" style="flex:1;">
+              <label>IT Helpdesk Email</label>
+              <input name="it_team_email" value="${OnboardUI.escapeHtml(m.it_team_email || "")}" placeholder="it@company.dev" />
+            </div>
+            <div class="form-field" style="flex:1;">
+              <label>Leave Alert Email</label>
+              <input name="manager_email" value="${OnboardUI.escapeHtml(m.manager_email || "")}" placeholder="hr@company.dev" />
+            </div>
+          </div>`;
+      } else if (item.provider === "calendar") {
+        fieldsHtml = `
+          <div class="form-field">
+            <label>Google Calendar ID</label>
+            <input name="calendar_id" value="${OnboardUI.escapeHtml(m.calendar_id || "primary")}" placeholder="primary" />
+          </div>
+          <label class="form-row muted" style="font-size:12.5px;">
+            <input type="checkbox" name="enabled" ${m.enabled ? "checked" : ""} />
+            Enable calendar event metadata for 1-on-1 invites
+          </label>`;
+      }
+
+      const titles = {
+        github: "GitHub Organization",
+        slack: "Slack Workspace & Bot",
+        teams: "Microsoft Teams (Alerts & Meet Links)",
+        email: "Gmail SMTP Email",
+      };
+
+      return `
+        <div class="card integration-card">
+          <div class="card-header" style="margin-bottom:0;">
+            <h3>${OnboardUI.escapeHtml(titles[item.provider] || item.provider)}</h3>
+            ${statusBadge(item)}
+          </div>
+          <form class="form-stack" data-provider="${OnboardUI.escapeHtml(item.provider)}">
+            ${fieldsHtml}
+            <div class="form-row" style="margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-sm">Save Encrypted</button>
+              ${
+                item.source === "database_encrypted"
+                  ? `<button type="button" class="btn btn-danger btn-sm" onclick="disconnectProvider('${OnboardUI.escapeHtml(item.provider)}')">Disconnect</button>`
+                  : ""
+              }
+            </div>
+          </form>
+        </div>`;
+    }
+
+    async function loadIntegrations() {
+      const res = await OnboardUI.api("/api/integrations");
+      const grid = document.getElementById("integrationsGrid");
+      const visible = (res.integrations || []).filter((i) => i.provider !== "calendar");
+      grid.innerHTML = visible.map(renderCard).join("");
+      grid.querySelectorAll("form[data-provider]").forEach((form) => {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const provider = form.dataset.provider;
+          const config = {};
+          form.querySelectorAll("input").forEach((inp) => {
+            if (inp.type === "checkbox") config[inp.name] = inp.checked;
+            else config[inp.name] = inp.value;
+          });
+          try {
+            await OnboardUI.api(`/api/integrations/${encodeURIComponent(provider)}`, {
+              method: "PUT",
+              body: JSON.stringify({ config }),
+            });
+            showBanner(`Saved ${provider.toUpperCase()} config securely!`);
+            await loadIntegrations();
+          } catch (err) {
+            showBanner(err.message, "error");
+          }
+        });
+      });
+    }
+
+    window.disconnectProvider = async (provider) => {
+      try {
+        await OnboardUI.api(`/api/integrations/${encodeURIComponent(provider)}`, { method: "DELETE" });
+        showBanner(`Disconnected ${provider.toUpperCase()} from your workspace.`);
+        await loadIntegrations();
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    };
+
+    OnboardUI.initLayout("integrations", async () => {
+      try {
+        await loadIntegrations();
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OnboardBuddy AI — IT Tickets</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <div class="page-header">
+      <div>
+        <h2>IT Access Requests &amp; Tickets</h2>
+        <p id="ticketsMeta" class="muted">Track tool permissions requested directly or through OnboardBuddy AI.</p>
+      </div>
+      <a href="/" id="ticketChatBtn" class="btn btn-primary hidden">Request Access via AI Chat</a>
+    </div>
+
+    <div class="grid-2" id="ticketsGrid">
+      <section class="card hidden" id="raiseTicketCard">
+        <div class="card-header">
+          <h3>Raise New Access Ticket</h3>
+        </div>
+        <form id="ticketForm" class="form-grid">
+          <label>
+            System / Tool Name
+            <input name="system_name" type="text" placeholder="e.g., GitHub, WireGuard VPN, Jira, Figma" required />
+          </label>
+          <label>
+            Reason
+            <textarea name="reason" rows="3" placeholder="Why do you need access?" required></textarea>
+          </label>
+          <label>
+            Priority
+            <select name="priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High (Blocker)</option>
+            </select>
+          </label>
+          <div id="ticketMsg" class="hidden"></div>
+          <button type="submit" class="btn btn-primary">Create Ticket</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h3>Tickets for Active Intern</h3>
+          <span id="ticketCount" class="badge badge-neutral">0</span>
+        </div>
+        <div class="filter-row" id="ticketFilters" style="margin-bottom: 12px;">
+          <button class="btn btn-secondary btn-xs filter-btn active" data-filter="all">All</button>
+          <button class="btn btn-secondary btn-xs filter-btn" data-filter="open">Open</button>
+          <button class="btn btn-secondary btn-xs filter-btn" data-filter="approved">Approved</button>
+          <button class="btn btn-secondary btn-xs filter-btn" data-filter="resolved">Resolved</button>
+        </div>
+        <div id="ticketsList" class="tickets-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    let ticketFilter = "all";
+    let allTickets = [];
+
+    const els = {
+      meta: document.getElementById("ticketsMeta"),
+      count: document.getElementById("ticketCount"),
+      list: document.getElementById("ticketsList"),
+      form: document.getElementById("ticketForm"),
+      msg: document.getElementById("ticketMsg"),
+    };
+
+    function renderTickets() {
+      const visible = ticketFilter === "all"
+        ? allTickets
+        : allTickets.filter((t) => t.status === ticketFilter);
+
+      els.count.textContent = String(visible.length);
+      els.list.innerHTML = "";
+
+      if (!visible.length) {
+        els.list.innerHTML = '<p class="muted">No tickets in this view.</p>';
+        return;
+      }
+
+      for (const tkt of visible) {
+        const div = document.createElement("div");
+        div.className = "ticket-item";
+        const statusCls =
+          tkt.status === "resolved" ? "badge-green" : tkt.status === "approved" ? "badge-blue" : "badge-amber";
+
+        div.innerHTML = `
+          <div class="ticket-top">
+            <span class="ticket-code">${OnboardUI.escapeHtml(tkt.ticket_code)} • ${OnboardUI.escapeHtml(tkt.system_name)}</span>
+            <span class="badge ${statusCls}">${OnboardUI.escapeHtml(tkt.status)}</span>
+          </div>
+          <div class="muted">${OnboardUI.escapeHtml(tkt.reason)}</div>
+          <div class="ticket-actions">
+            <span class="hint">Priority: ${OnboardUI.escapeHtml(tkt.priority)}</span>
+            <div class="btn-group"></div>
+          </div>
+        `;
+
+        const role = OnboardUI.state.user?.role || "intern";
+        const canApprove = role === "hr_admin" || role === "manager";
+        const btnGroup = div.querySelector(".btn-group");
+        if (canApprove) {
+          if (tkt.status === "open") {
+            const approveBtn = document.createElement("button");
+            approveBtn.className = "btn btn-secondary btn-xs";
+            approveBtn.textContent = "IT Approve";
+            approveBtn.addEventListener("click", () => updateTicket(tkt.id, "approved"));
+            btnGroup.appendChild(approveBtn);
+          }
+          if (tkt.status !== "resolved") {
+            const resolveBtn = document.createElement("button");
+            resolveBtn.className = "btn btn-primary btn-xs";
+            resolveBtn.textContent = "Mark Resolved";
+            resolveBtn.addEventListener("click", () => updateTicket(tkt.id, "resolved"));
+            btnGroup.appendChild(resolveBtn);
+          }
+        } else {
+          const info = document.createElement("span");
+          info.className = "hint";
+          info.textContent = tkt.status === "resolved" ? "Access granted" : "Pending IT / HR review";
+          btnGroup.appendChild(info);
+        }
+
+        els.list.appendChild(div);
+      }
+    }
+
+    async function updateTicket(ticketId, status) {
+      await OnboardUI.api(`/api/tickets/${ticketId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await loadTickets(OnboardUI.getActiveIntern());
+    }
+
+    async function loadTickets(intern) {
+      const role = OnboardUI.state.user?.role || "intern";
+      const isIntern = role === "intern";
+      const raiseCard = document.getElementById("raiseTicketCard");
+      const ticketsGrid = document.getElementById("ticketsGrid");
+      if (raiseCard) {
+        raiseCard.classList.toggle("hidden", !isIntern);
+        raiseCard.style.display = isIntern ? "" : "none";
+      }
+      if (ticketsGrid) {
+        ticketsGrid.style.gridTemplateColumns = isIntern ? "" : "1fr";
+      }
+
+      const chatBtn = document.getElementById("ticketChatBtn");
+      if (chatBtn) {
+        chatBtn.classList.toggle("hidden", !isIntern);
+        chatBtn.style.display = isIntern ? "" : "none";
+      }
+      if (!intern) {
+        els.meta.textContent = "No intern selected.";
+        return;
+      }
+      els.meta.textContent = `Showing IT access tickets for ${intern.name} (${intern.role.toUpperCase()}).`;
+      const res = await OnboardUI.api(`/api/tickets?intern_id=${intern.id}`);
+      allTickets = res.tickets || [];
+      renderTickets();
+    }
+
+    document.getElementById("ticketFilters").addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-btn");
+      if (!btn) return;
+      ticketFilter = btn.dataset.filter;
+      document.querySelectorAll("#ticketFilters .filter-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderTickets();
+    });
+
+    els.form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const intern = OnboardUI.getActiveIntern();
+      if (!intern) return;
+
+      const formData = new FormData(els.form);
+      els.msg.className = "hidden";
+      try {
+        const res = await OnboardUI.api("/api/tickets", {
+          method: "POST",
+          body: JSON.stringify({
+            intern_id: intern.id,
+            system_name: formData.get("system_name"),
+            reason: formData.get("reason"),
+            priority: formData.get("priority"),
+          }),
+        });
+        const slackNote = res.slack_notification?.sent ? " Slack notification sent!" : "";
+        const teamsNote = res.teams_notification?.sent ? " Teams notification sent!" : "";
+        els.msg.textContent = res.created_new
+          ? `Created ticket ${res.ticket.ticket_code}.${slackNote}${teamsNote}`
+          : `Active ticket ${res.ticket.ticket_code} already exists for this system.`;
+        els.msg.className = "success-text";
+        els.form.reset();
+        await loadTickets(intern);
+      } catch (err) {
+        els.msg.textContent = err.message;
+        els.msg.className = "error-text";
+      }
+    });
+
+    OnboardUI.initLayout("tickets", loadTickets);
+  </script>
+</body>
+</html>

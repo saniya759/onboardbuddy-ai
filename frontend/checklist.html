@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OnboardBuddy AI — Checklist</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <div class="page-header">
+      <div>
+        <h2>Day-1 to Week-2 Onboarding Checklist</h2>
+        <p id="checklistMeta" class="muted">Loading intern tasks...</p>
+      </div>
+      <a href="/" class="btn btn-primary">Ask AI Buddy About Tasks</a>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <h3>Overall Completion Progress</h3>
+        <span id="progressPercent" class="progress-pill">0%</span>
+      </div>
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+      </div>
+      <p id="progressStats" class="muted">0 of 0 tasks completed</p>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h3>Tasks</h3>
+        <div class="filter-row" id="statusFilters">
+          <button class="btn btn-secondary btn-xs filter-btn active" data-filter="all">All</button>
+          <button class="btn btn-secondary btn-xs filter-btn" data-filter="pending">Pending</button>
+          <button class="btn btn-secondary btn-xs filter-btn" data-filter="completed">Completed</button>
+        </div>
+      </div>
+      <ul id="checklistList" class="checklist-list"></ul>
+    </section>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    let currentFilter = "all";
+
+    const els = {
+      meta: document.getElementById("checklistMeta"),
+      percent: document.getElementById("progressPercent"),
+      fill: document.getElementById("progressFill"),
+      stats: document.getElementById("progressStats"),
+      list: document.getElementById("checklistList"),
+    };
+
+    function renderChecklist(data) {
+      const { items = [], stats = { total: 0, completed: 0, pending: 0, percent: 0 } } = data;
+      els.percent.textContent = `${stats.percent}%`;
+      els.fill.style.width = `${stats.percent}%`;
+      els.stats.textContent = `${stats.completed} of ${stats.total} tasks completed • ${stats.pending} pending`;
+
+      els.list.innerHTML = "";
+      if (!items.length) {
+        els.list.innerHTML = '<li class="muted">No tasks in this filter.</li>';
+        return;
+      }
+
+      for (const item of items) {
+        const isDone = item.status === "completed";
+        const li = document.createElement("li");
+        li.className = `checklist-item ${isDone ? "completed" : ""}`;
+
+        const left = document.createElement("div");
+        left.className = "checklist-left";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = isDone;
+        checkbox.addEventListener("change", async () => {
+          await OnboardUI.api(`/api/checklist/${item.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: checkbox.checked ? "completed" : "pending" }),
+          });
+          await loadChecklist(OnboardUI.getActiveIntern());
+        });
+
+        const textWrap = document.createElement("div");
+        textWrap.innerHTML = `
+          <div class="task-title">
+            <span class="day-tag">${OnboardUI.escapeHtml(item.day_range)}</span>
+            #${item.id} ${OnboardUI.escapeHtml(item.title)}
+          </div>
+          <div class="task-desc">${OnboardUI.escapeHtml(item.description)}</div>
+        `;
+
+        left.appendChild(checkbox);
+        left.appendChild(textWrap);
+
+        const badge = document.createElement("span");
+        badge.className = isDone ? "badge badge-green" : "badge badge-amber";
+        badge.textContent = item.status;
+
+        li.appendChild(left);
+        li.appendChild(badge);
+        els.list.appendChild(li);
+      }
+    }
+
+    async function loadChecklist(intern) {
+      if (!intern) {
+        els.meta.textContent = "No intern selected.";
+        return;
+      }
+      els.meta.textContent = `${intern.name} • ${intern.role.toUpperCase()} Track`;
+      const data = await OnboardUI.api(`/api/checklist/${intern.id}?status=${currentFilter}`);
+      renderChecklist(data);
+    }
+
+    document.getElementById("statusFilters").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".filter-btn");
+      if (!btn) return;
+      currentFilter = btn.dataset.filter;
+      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      await loadChecklist(OnboardUI.getActiveIntern());
+    });
+
+    OnboardUI.initLayout("checklist", loadChecklist);
+  </script>
+</body>
+</html>

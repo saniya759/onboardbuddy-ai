@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+onboarding.db
+.vscode/
+venv/
+.venv/

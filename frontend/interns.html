@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OnboardBuddy AI — Interns</title>
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="appHeader"></div>
+
+    <div class="page-header">
+      <div>
+        <h2 id="internsHeading">Intern Profiles &amp; New Onboarding</h2>
+        <p id="internsSubtitle" class="muted">Switch active intern or onboard a new joiner with an automatic role-based checklist.</p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-header">
+          <h3>Onboard New Intern</h3>
+        </div>
+        <form id="addInternForm" class="form-grid">
+          <label>
+            Full Name
+            <input name="name" type="text" placeholder="e.g., Sneha Kulkarni" required />
+          </label>
+          <label>
+            Work Email
+            <input name="email" type="email" placeholder="e.g., sneha@company.dev" required />
+          </label>
+          <label>
+            Role Track
+            <select name="role">
+              <option value="backend">Backend Engineering</option>
+              <option value="frontend">Frontend Engineering</option>
+              <option value="data">Data / Analytics</option>
+              <option value="devops">DevOps Engineering</option>
+              <option value="qa">QA Engineering</option>
+              <option value="design">Design / UX</option>
+              <option value="general">General / Operations</option>
+            </select>
+          </label>
+          <div id="internFormMsg" class="hidden"></div>
+          <button type="submit" class="btn btn-primary">Create Intern &amp; Checklist</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h3>All Onboarded Interns</h3>
+          <span id="internCount" class="badge badge-neutral">0</span>
+        </div>
+        <div id="internCards" class="grid-auto"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/common.js?v=11"></script>
+  <script>
+    const els = {
+      form: document.getElementById("addInternForm"),
+      msg: document.getElementById("internFormMsg"),
+      count: document.getElementById("internCount"),
+      cards: document.getElementById("internCards"),
+    };
+
+    async function renderInternCards(activeIntern, interns) {
+      document.getElementById("internsHeading").textContent = "Intern Profiles & New Onboarding";
+      document.getElementById("internsSubtitle").textContent =
+        "Manage all company interns or onboard a new joiner with an automatic checklist.";
+
+      els.count.textContent = String(interns.length);
+      els.cards.innerHTML = "";
+
+      const summaries = await Promise.all(
+        interns.map((i) => OnboardUI.api(`/api/summary/${i.id}`).catch(() => null))
+      );
+
+      interns.forEach((intern, idx) => {
+        const isActive = activeIntern && intern.id === activeIntern.id;
+        const summary = summaries[idx];
+        const stats = summary ? summary.completion_stats : { completed: 0, total: 0, percent: 0 };
+
+        const card = document.createElement("div");
+        card.className = `intern-card ${isActive ? "active-intern" : ""}`;
+        card.innerHTML = `
+          <div class="ticket-top">
+            <strong>${OnboardUI.escapeHtml(intern.name)}</strong>
+            <span class="badge ${isActive ? "badge-green" : "badge-neutral"}">
+              ${isActive ? "Active" : OnboardUI.escapeHtml(intern.role)}
+            </span>
+          </div>
+          <div class="muted">${OnboardUI.escapeHtml(intern.email)}</div>
+          <div class="hint">Role: ${OnboardUI.escapeHtml(intern.role.toUpperCase())}</div>
+          <div class="hint">Progress: <strong>${stats.completed}/${stats.total} (${stats.percent}%)</strong></div>
+          <div class="btn-group"></div>
+        `;
+
+        const btnGroup = card.querySelector(".btn-group");
+        if (!isActive) {
+          const selectBtn = document.createElement("button");
+          selectBtn.className = "btn btn-secondary btn-xs";
+          selectBtn.textContent = "Switch to Intern";
+          selectBtn.addEventListener("click", async () => {
+            OnboardUI.setStoredInternId(intern.id);
+            await OnboardUI.initLayout("interns", renderInternCards);
+          });
+          btnGroup.appendChild(selectBtn);
+        } else {
+          const actionLink = document.createElement("a");
+          actionLink.href = "/tickets";
+          actionLink.className = "btn btn-primary btn-xs";
+          actionLink.textContent = "View Tickets →";
+          btnGroup.appendChild(actionLink);
+        }
+
+        els.cards.appendChild(card);
+      });
+    }
+
+    els.form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      els.msg.className = "hidden";
+      const formData = new FormData(els.form);
+      try {
+        const res = await OnboardUI.api("/api/interns", {
+          method: "POST",
+          body: JSON.stringify({
+            name: formData.get("name"),
+            email: formData.get("email"),
+            role: formData.get("role"),
+            manager_name: "HR Admin",
+          }),
+        });
+        OnboardUI.setStoredInternId(res.intern.id);
+        els.msg.textContent = `Created ${res.intern.name} with ${res.intern.role} checklist!`;
+        els.msg.className = "success-text";
+        els.form.reset();
+        await OnboardUI.initLayout("interns", renderInternCards);
+      } catch (err) {
+        els.msg.textContent = err.message;
+        els.msg.className = "error-text";
+      }
+    });
+
+    OnboardUI.initLayout("interns", renderInternCards);
+  </script>
+</body>
+</html>
