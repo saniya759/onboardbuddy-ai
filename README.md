@@ -1,6 +1,6 @@
 # OnboardBuddy AI — New Intern & Employee Onboarding Agent
 
-A full-stack **Tool-Calling AI Agent** built with **Python + FastAPI + SQLite + HTML/CSS/JavaScript**.
+A full-stack, multi-tenant **Tool-Calling AI Agent** built with **Python + FastAPI + MongoDB (with SQLite fallback) + Google Gemini / OpenAI + HTML/CSS/JavaScript**.
 
 It acts as a smart onboarding buddy for newly joined interns and employees:
 - Serves a role-based **Day-1 to Week-2 checklist** (`backend`, `frontend`, `data`, `general`)
@@ -28,29 +28,53 @@ It acts as a smart onboarding buddy for newly joined interns and employees:
 ## Folder Structure
 
 ```text
-agent/
+Agent/
 ├── backend/
 │   ├── __init__.py
-│   ├── main.py              # FastAPI routes + static frontend hosting
-│   ├── agent.py             # ReAct Tool-Calling loop (Gemini / OpenAI / Local Demo fallback)
-│   ├── tools.py             # 7 Agent tools + JSON schemas + Company Handbook docs
-│   ├── database.py          # SQLite schema & CRUD helpers
-│   ├── notifications.py     # Gmail SMTP email notification helper
-│   └── calendar_service.py  # .ics invite builder & Google Calendar API integration
+│   ├── main.py                  # FastAPI routes, APIs & static frontend hosting
+│   ├── agent.py                 # ReAct Tool-Calling loop (Gemini / OpenAI / Local fallback)
+│   ├── tools.py                 # Agent tools, JSON schemas & FAQ logic
+│   ├── constants.py             # Default org constants & role checklist templates
+│   ├── database.py              # Unified DB layer (MongoDB default + SQLite fallback)
+│   ├── mongo_db.py              # Multi-tenant MongoDB layer (13+ collections)
+│   ├── auth.py                  # PBKDF2 hashing, JWT tokens & RBAC guards
+│   ├── crypto_utils.py          # Fernet encryption for integration secrets
+│   ├── rag_service.py           # Company handbook upload (.pdf/.docx/.txt/.md) & RAG search
+│   ├── analytics_service.py     # HR Dashboard KPIs & ROI analytics
+│   ├── integrations_service.py  # Encrypted per-company integration configs
+│   ├── notifications.py         # Gmail SMTP email & .ics attachment sender
+│   ├── calendar_service.py      # .ics invite builder & Google Calendar API
+│   ├── slack_service.py         # Slack Web API alerts (chat.postMessage)
+│   ├── teams_service.py         # Microsoft Teams Workflows Webhook (Adaptive Cards)
+│   ├── github_service.py        # GitHub REST API (org invites & repo issues)
+│   ├── bot_service.py           # Role-aware Slack bot router (Intern AI / HR commands)
+│   └── mcp_server.py            # MCP SDK v2 Server (stdio & Streamable HTTP)
 ├── frontend/
-│   ├── index.html       # Page 1: AI Chat Assistant + Agent Tool Trace
-│   ├── checklist.html   # Page 2: Day-1 to Week-2 Checklist + Progress Bar
-│   ├── tickets.html     # Page 3: IT Access Tickets + Raise/Approve Actions
-│   ├── summary.html     # Page 4: Manager Progress Summary Report
-│   ├── interns.html     # Page 5: Manage & Onboard New Interns
-│   ├── common.js        # Shared navigation bar, intern selector & API client
-│   └── styles.css       # Modern responsive dark UI styling
+│   ├── login.html               # Role-based Login & Signup page
+│   ├── index.html               # AI Chat Assistant + Agent Tool Trace
+│   ├── checklist.html           # Day-1 to Week-2 Checklist + Progress Bar
+│   ├── tickets.html             # IT Access Tickets + Raise/Approve Actions
+│   ├── summary.html             # Progress Summary, 1-on-1 Meetings & Leaves
+│   ├── interns.html             # Manage & Onboard New Interns
+│   ├── hr.html                  # HR Command Dashboard & KPIs
+│   ├── knowledge.html           # Company Handbook (RAG) & Role Templates
+│   ├── integrations.html        # GitHub, Slack, MS Teams & Gmail SMTP settings
+│   ├── bots.html                # Slack Bot Hub
+│   ├── common.js                # Shared navbar, JWT auth & API client
+│   └── styles.css               # Light glassmorphism responsive UI
+├── docs/
+│   └── screenshots/             # README screenshots
+├── scripts/
+│   └── setup_claude_mcp.py      # Claude Desktop MCP auto-setup script
 ├── tests/
-│   └── test_app.py      # Pytest suite (tools, DB, agent, FastAPI APIs)
-├── .env                 # Add GEMINI_API_KEY or OPENAI_API_KEY here
-├── .env.example
+│   ├── test_app.py              # Core app, DB, agent & FastAPI tests
+│   ├── test_mcp_tools.py        # MCP server tools tests
+│   └── test_saas_features.py    # Auth, RAG, MongoDB & integrations tests
+├── .env                         # Local secrets (gitignored)
+├── .env.example                 # Environment variable template
 ├── requirements.txt
-└── README.md
+├── README.md
+└── PROJECT_DOCUMENTATION.md
 ```
 
 ---
